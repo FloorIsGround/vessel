@@ -14,10 +14,10 @@ pub const DEFAULT_DYNAMIC_FPS_IDLE: u32 = 10u32
 pub const VESSEL_CONTROL_HEADER: str = "Vessel control-plane configuration (vessel.bcfg)"
 
 /// Total number of individually toggleable Vessel subsystems in `VesselControlConfig`.
-pub const VESSEL_FEATURE_COUNT: u32 = 14u32
+pub const VESSEL_FEATURE_COUNT: u32 = 16u32
 
-/// Bitmask covering all 14 individually toggleable Vessel subsystems.
-pub const FEATURE_MASK_ALL: u64 = (1u64 << 14u64) - 1u64
+/// Bitmask covering all 16 individually toggleable Vessel subsystems.
+pub const FEATURE_MASK_ALL: u64 = (1u64 << 16u64) - 1u64
 
 /// Feature mask bit for AOT JVM `StateHolder` compact neighbor matrices (`aot_state_matrix`).
 pub const FEATURE_BIT_AOT_STATE_MATRIX: u64 = 1u64 << 0u64
@@ -78,6 +78,12 @@ pub const FEATURE_BIT_LIGHT_ACCEL: u64 = 1u64 << 12u64
 
 /// Feature mask bit for Marrow 26.4.1 host-side worldgen acceleration (`worldgen_accel`).
 pub const FEATURE_BIT_WORLDGEN_ACCEL: u64 = 1u64 << 13u64
+
+/// Feature mask bit for Marrow 26.4.1 host-side single-threaded feature-placement acceleration (`feature_accel`).
+pub const FEATURE_BIT_FEATURE_ACCEL: u64 = 1u64 << 14u64
+
+/// Feature mask bit for Marrow 26.4.1 host-side chunk-sync acceleration (`net_sync_accel`).
+pub const FEATURE_BIT_NET_SYNC_ACCEL: u64 = 1u64 << 15u64
 
 /// Module mask bit aligned with `VESSEL_MODULES[0]` (`ferrite`).
 pub const MODULE_BIT_FERRITE: u64 = 1u64 << 0u64
@@ -186,6 +192,10 @@ pub struct VesselControlConfig {
     pub light_accel: bool = true
     /// Enables Marrow 26.4.1 host-side worldgen acceleration (`WorldgenAccel`, `v0.3.23+`).
     pub worldgen_accel: bool = true
+    /// Enables Marrow 26.4.1 host-side single-threaded feature-placement acceleration (`FeatureAccel`, `v0.3.26+`, Marrow `#3985`; keeps `marrow.accel.features.parallel` opt-in).
+    pub feature_accel: bool = true
+    /// Enables Marrow 26.4.1 host-side chunk-sync acceleration (`NetSyncAccel`, `v0.3.26+`, Marrow `#3985`).
+    pub net_sync_accel: bool = true
     /// Worker thread count (`0` selects automatic CPU sizing, or `1..=32767`).
     pub worker_threads: u32 = 0u32
     /// Offscreen HUD refresh cadence in Hertz (`1..=240`).
@@ -224,6 +234,8 @@ priv fn control_all_on(
         c2me_workers: true,
         light_accel: true,
         worldgen_accel: true,
+        feature_accel: true,
+        net_sync_accel: true,
         worker_threads: 0u32,
         hud_hz: hud_hz,
         idle_fps: idle_fps,
@@ -254,6 +266,8 @@ pub fn VesselControlConfig.for_profile(p: VesselProfile) -> VesselControlConfig 
             c2me_workers: false,
             light_accel: true,
             worldgen_accel: true,
+            feature_accel: true,
+            net_sync_accel: true,
             worker_threads: 1u32,
             hud_hz: 20u32,
             idle_fps: 1u32,
@@ -276,6 +290,8 @@ pub fn VesselControlConfig.for_profile(p: VesselProfile) -> VesselControlConfig 
             c2me_workers: false,
             light_accel: true,
             worldgen_accel: true,
+            feature_accel: true,
+            net_sync_accel: true,
             worker_threads: 1u32,
             hud_hz: 20u32,
             idle_fps: DEFAULT_DYNAMIC_FPS_IDLE,
@@ -298,6 +314,8 @@ pub fn VesselControlConfig.for_profile(p: VesselProfile) -> VesselControlConfig 
             c2me_workers: false,
             light_accel: false,
             worldgen_accel: false,
+            feature_accel: false,
+            net_sync_accel: false,
             worker_threads: 1u32,
             hud_hz: 20u32,
             idle_fps: MAX_DYNAMIC_FPS_UNFOCUSED,
@@ -327,7 +345,7 @@ pub fn VesselControlConfig.normalized(cfg: VesselControlConfig) -> VesselControl
     out
 }
 
-/// Returns the number of active subsystem toggles in `cfg` (`0..=14`), or `0` when `!cfg.enabled`.
+/// Returns the number of active subsystem toggles in `cfg` (`0..=16`), or `0` when `!cfg.enabled`.
 pub fn VesselControlConfig.enabled_count(cfg: VesselControlConfig) -> u32 {
     if !cfg.enabled {
         return 0u32
@@ -347,10 +365,12 @@ pub fn VesselControlConfig.enabled_count(cfg: VesselControlConfig) -> u32 {
     if cfg.c2me_workers { n += 1u32 }
     if cfg.light_accel { n += 1u32 }
     if cfg.worldgen_accel { n += 1u32 }
+    if cfg.feature_accel { n += 1u32 }
+    if cfg.net_sync_accel { n += 1u32 }
     n
 }
 
-/// Returns the 14-bit `FEATURE_BIT_*` mask for `cfg`, or `0` when `!cfg.enabled`.
+/// Returns the 16-bit `FEATURE_BIT_*` mask for `cfg`, or `0` when `!cfg.enabled`.
 pub fn VesselControlConfig.active_features_mask(cfg: VesselControlConfig) -> u64 {
     if !cfg.enabled {
         return 0u64
@@ -370,6 +390,8 @@ pub fn VesselControlConfig.active_features_mask(cfg: VesselControlConfig) -> u64
     if cfg.c2me_workers { mask = mask | FEATURE_BIT_C2ME_WORKERS }
     if cfg.light_accel { mask = mask | FEATURE_BIT_LIGHT_ACCEL }
     if cfg.worldgen_accel { mask = mask | FEATURE_BIT_WORLDGEN_ACCEL }
+    if cfg.feature_accel { mask = mask | FEATURE_BIT_FEATURE_ACCEL }
+    if cfg.net_sync_accel { mask = mask | FEATURE_BIT_NET_SYNC_ACCEL }
     mask
 }
 
@@ -378,14 +400,14 @@ pub fn VesselControlConfig.is_subsystem_enabled(cfg: VesselControlConfig, featur
     feature_bits != 0u64 && (cfg.active_features_mask() & feature_bits) == feature_bits
 }
 
-/// Returns `true` when all Vessel transforms are disabled (either `!cfg.enabled` or all 12 toggles off).
+/// Returns `true` when all Vessel transforms are disabled (either `!cfg.enabled` or all 16 toggles off).
 pub fn VesselControlConfig.is_vanilla_parity(cfg: VesselControlConfig) -> bool {
     cfg.active_features_mask() == 0u64
 }
 
 /// Returns the effective `VesselProfile` represented by `cfg`.
 ///
-/// Returns `.VanillaParity` when all transforms are disabled (`!cfg.enabled` or all 12
+/// Returns `.VanillaParity` when all transforms are disabled (`!cfg.enabled` or all 16
 /// toggles off), returns the matching preset when `cfg` matches `for_profile(cfg.profile)`,
 /// and returns `.Custom` whenever any toggle or knob diverges from that base preset.
 pub fn VesselControlConfig.effective_profile(cfg: VesselControlConfig) -> VesselProfile {
@@ -406,7 +428,7 @@ pub fn VesselControlConfig.effective_profile(cfg: VesselControlConfig) -> Vessel
 /// Returns the `MODULE_BIT_*` mask (aligned with `VESSEL_MODULES`) for `cfg`,
 /// or `0` when `!cfg.enabled`.
 ///
-/// `MODULE_BIT_PERF_SIM` remains `0` because none of the 12 `vessel.bcfg`
+/// `MODULE_BIT_PERF_SIM` remains `0` because none of the 16 `vessel.bcfg`
 /// subsystem toggles control `perf_sim`.
 pub fn VesselControlConfig.active_modules_mask(cfg: VesselControlConfig) -> u64 {
     if !cfg.enabled {
@@ -475,6 +497,8 @@ pub fn VesselControlConfig.from_vessel_config(v: VesselConfig) -> VesselControlC
         c2me_workers: c.enable_c2me,
         light_accel: base.light_accel,
         worldgen_accel: base.worldgen_accel,
+        feature_accel: base.feature_accel,
+        net_sync_accel: base.net_sync_accel,
         worker_threads: c.c2me_threads,
         hud_hz: c.hudcache_hz,
         idle_fps: base.idle_fps,
@@ -503,6 +527,8 @@ pub fn encode_vessel_bcfg_doc(cfg: VesselControlConfig) -> bcfg.BcfgDoc {
     doc.set_bool("c2me_workers", c.c2me_workers)
     doc.set_bool("light_accel", c.light_accel)
     doc.set_bool("worldgen_accel", c.worldgen_accel)
+    doc.set_bool("feature_accel", c.feature_accel)
+    doc.set_bool("net_sync_accel", c.net_sync_accel)
     doc.set_i64("worker_threads", c.worker_threads.to_i64())
     doc.set_i64("hud_hz", c.hud_hz.to_i64())
     doc.set_i64("idle_fps", c.idle_fps.to_i64())
@@ -642,6 +668,14 @@ priv fn apply_field(
         cfg.worldgen_accel = parse_bool_field(full_key, value)?
         return
     }
+    if slice_eq_str(name, "feature_accel") {
+        cfg.feature_accel = parse_bool_field(full_key, value)?
+        return
+    }
+    if slice_eq_str(name, "net_sync_accel") {
+        cfg.net_sync_accel = parse_bool_field(full_key, value)?
+        return
+    }
     if slice_eq_str(name, "worker_threads") {
         cfg.worker_threads = parse_u32_range(
             full_key,
@@ -688,7 +722,7 @@ priv fn apply_field(
 /// Strictly decodes a `VesselControlConfig` from `doc`.
 ///
 /// Resolves `profile` first (defaulting to `Balanced` when omitted) regardless of
-/// entry order, then applies every remaining entry. Accepts the 12 canonical
+/// entry order, then applies every remaining entry. Accepts the 16 canonical
 /// subsystem toggle keys (plus backwards-compatible aliases `aot_state_table`,
 /// `bfs_entity_cull`, `multi_bucket_batch`, `hud_fbo_cache`, `dynamic_fps_idle`,
 /// and `worker_pool_chunks`). Fails on unknown keys, invalid booleans or integers,

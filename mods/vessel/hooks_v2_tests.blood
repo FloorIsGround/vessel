@@ -83,12 +83,12 @@ test "vessel_hooks_v2_hot_box_handle_stability_and_reload_counter" {
         assert s0.initialized
         assert s0.mc_code == 12101u32
         assert s0.loaded_mod_count == 1u32
-        assert s0.enabled_modules == 14u32
+        assert s0.enabled_modules == 16u32
         assert s0.reload_count == 0u64
         assert marrow.Core.state_handle_get() == h_init
 
         let e1: u32 = on_config_reload()
-        assert e1 == 14u32
+        assert e1 == 16u32
         assert marrow.Core.state_handle_get() == h_init
         let .Some(s1) = snapshot() else {
             assert false
@@ -98,7 +98,7 @@ test "vessel_hooks_v2_hot_box_handle_stability_and_reload_counter" {
         assert marrow.Core.state_handle_get() == h_init
 
         let e2: u32 = on_config_reload()
-        assert e2 == 14u32
+        assert e2 == 16u32
         assert marrow.Core.state_handle_get() == h_init
         let .Some(s2) = snapshot() else {
             assert false
@@ -146,8 +146,8 @@ test "vessel_hooks_v2_reads_core_cfg_profile_and_toggles" {
     defer marrow.sim_close(move sim)
 
     provide { marrow.SimHost(sim) } {
-        // Low-memory preset disables hud_cache and c2me_workers (10 enabled);
-        // disabling badopt drops to 9.
+        // Low-memory preset disables hud_cache and c2me_workers (14 enabled);
+        // disabling badopt drops to 13.
         marrow.Save.cfg_set("vessel.profile", "low_memory")
         marrow.Save.cfg_set("vessel.badopt", "false")
         marrow.Save.cfg_set("vessel.hud_hz", "45")
@@ -161,7 +161,7 @@ test "vessel_hooks_v2_reads_core_cfg_profile_and_toggles" {
             return
         }
         assert s0.initialized
-        assert s0.enabled_modules == 11u32
+        assert s0.enabled_modules == 13u32
         assert s0.reload_count == 0u64
 
         let .Some(c0) = control_snapshot() else {
@@ -195,7 +195,7 @@ test "vessel_hooks_v2_reads_core_cfg_profile_and_toggles" {
         marrow.Save.cfg_set("vessel.badopt", "")
 
         let e1: u32 = on_config_reload()
-        assert e1 == 4u32
+        assert e1 == 6u32
         let .Some(c1) = control_snapshot() else {
             assert false
             return
@@ -204,6 +204,8 @@ test "vessel_hooks_v2_reads_core_cfg_profile_and_toggles" {
         assert c1.dynamic_fps
         assert c1.light_accel
         assert c1.worldgen_accel
+        assert c1.feature_accel
+        assert c1.net_sync_accel
         assert c1.hud_cache
         assert !c1.c2me_workers
         assert !c1.terrain_region_arena
@@ -212,7 +214,7 @@ test "vessel_hooks_v2_reads_core_cfg_profile_and_toggles" {
             return
         }
         assert s1.reload_count == 1u64
-        assert s1.enabled_modules == 4u32
+        assert s1.enabled_modules == 6u32
 
         // Master disable switch zeroes enabled count and masks without erasing profile.
         marrow.Save.cfg_set("vessel.enabled", "false")
@@ -233,7 +235,7 @@ test "vessel_hooks_v2_reads_core_cfg_profile_and_toggles" {
         marrow.Save.cfg_set("vessel.c2me_workers", "")
         marrow.Save.cfg_set("vessel.hud_hz", "0")
         let e3: u32 = on_config_reload()
-        assert e3 == 14u32
+        assert e3 == 16u32
         let .Some(c3) = control_snapshot() else {
             assert false
             return
@@ -279,7 +281,7 @@ test "vessel_hooks_v2_slot_isolation_foreign_and_busy_handles" {
         let h_slot3: u64 = marrow.Core.state_handle_get()
         assert h_slot3 != 0u64
         assert h_slot3 != foreign_h
-        assert on_config_reload() == 14u32
+        assert on_config_reload() == 16u32
     }
 
     // Distinct mod slot owns an independent resident handle.
@@ -526,6 +528,10 @@ test "vessel_hooks_v2_bridge_config_projection_and_save_publish" {
         assert b0.quad_intern
         assert b0.immediate_batch
         assert b0.frame_pacer
+        assert b0.light_accel
+        assert b0.worldgen_accel
+        assert b0.feature_accel
+        assert b0.net_sync_accel
 
         let summary: str = format_bridge_config_summary(b0)
         assert summary.contains("enabled=true")
@@ -535,12 +541,16 @@ test "vessel_hooks_v2_bridge_config_projection_and_save_publish" {
         assert summary.contains("frame_pacer=true")
         assert summary.contains("light_accel=true")
         assert summary.contains("worldgen_accel=true")
+        assert summary.contains("feature_accel=true")
+        assert summary.contains("net_sync_accel=true")
 
-        // Explicit Save publisher writes the 13 canonical VesselConfigBridge keys once.
-        assert sync_effective_config() == 13u32
+        // Explicit Save publisher writes the 15 canonical VesselConfigBridge and PerfAccelConfig keys once.
+        assert sync_effective_config() == 15u32
         assert sync_effective_config() == 0u32
         assert marrow.Save.cfg_get("vessel.light_accel", "") == "true"
         assert marrow.Save.cfg_get("vessel.worldgen_accel", "") == "true"
+        assert marrow.Save.cfg_get("vessel.feature_accel", "") == "true"
+        assert marrow.Save.cfg_get("vessel.net_sync_accel", "") == "true"
         assert marrow.Save.cfg_get("vessel.enabled", "") == "true"
         assert marrow.Save.cfg_get("vessel.mdi_terrain", "") == "false"
         assert marrow.Save.cfg_get("vessel.section_cull", "") == "false"
@@ -614,7 +624,7 @@ test "vessel_hooks_v2_first_enable_by_reload_initializes_holder" {
         assert snapshot() is .None
 
         marrow.Save.cfg_set("vessel.enabled", "true")
-        assert on_config_reload() == 14u32
+        assert on_config_reload() == 16u32
         assert marrow.Core.state_handle_get() != 0u64
 
         let .Some(s1) = snapshot() else {
@@ -626,7 +636,7 @@ test "vessel_hooks_v2_first_enable_by_reload_initializes_holder" {
         assert s1.mc_code == 12101u32
         assert s1.last_tick == 5u64
         assert s1.loaded_mod_count == 1u32
-        assert s1.enabled_modules == 14u32
+        assert s1.enabled_modules == 16u32
         assert s1.active_modules_mask != 0u64
 
         let .Some(b1) = effective_bridge_config() else {
@@ -637,7 +647,7 @@ test "vessel_hooks_v2_first_enable_by_reload_initializes_holder" {
         assert b1.mdi_terrain
 
         // Subsequent reload keeps initialized true and increments reload_count.
-        assert on_config_reload() == 14u32
+        assert on_config_reload() == 16u32
         let .Some(s2) = snapshot() else {
             assert false
             return
@@ -649,7 +659,7 @@ test "vessel_hooks_v2_first_enable_by_reload_initializes_holder" {
         assert marrow.Core.state_handle_get() == 0u64
 
         // First reload after shutdown also creates an initialized holder with reload_count 1.
-        assert on_config_reload() == 14u32
+        assert on_config_reload() == 16u32
         let .Some(s3) = snapshot() else {
             assert false
             return
@@ -1116,7 +1126,7 @@ test "vessel_hooks_v2_vanilla_parity_explicit_master_cold_and_sync_noop" {
         assert on_init()
         assert marrow.Core.state_handle_get() != 0u64
         if snapshot() is .Some(s_bal) {
-            assert s_bal.enabled_modules == 14u32
+            assert s_bal.enabled_modules == 16u32
         } else {
             assert false
         }
@@ -1160,7 +1170,7 @@ test "vessel_hooks_v2_sync_after_profile_off_keeps_reload_reversible" {
         assert on_init()
         assert marrow.Core.state_handle_get() != 0u64
         if snapshot() is .Some(s0) {
-            assert s0.enabled_modules == 14u32
+            assert s0.enabled_modules == 16u32
         } else {
             assert false
         }
@@ -1172,7 +1182,7 @@ test "vessel_hooks_v2_sync_after_profile_off_keeps_reload_reversible" {
         assert marrow.Save.cfg_get("vessel.enabled", "") == ""
 
         marrow.Save.cfg_set("vessel.profile", "balanced")
-        assert on_config_reload() == 14u32
+        assert on_config_reload() == 16u32
 
         // Same for vanilla_parity without a master key.
         marrow.Save.cfg_set("vessel.profile", "vanilla_parity")
@@ -1181,7 +1191,7 @@ test "vessel_hooks_v2_sync_after_profile_off_keeps_reload_reversible" {
         assert marrow.Save.cfg_get("vessel.enabled", "") == ""
 
         marrow.Save.cfg_set("vessel.profile", "balanced")
-        assert on_config_reload() == 14u32
+        assert on_config_reload() == 16u32
 
         // Same when vessel.enabled is explicitly true and profile switches to vanilla_parity.
         marrow.Save.cfg_set("vessel.enabled", "true")
@@ -1191,7 +1201,7 @@ test "vessel_hooks_v2_sync_after_profile_off_keeps_reload_reversible" {
         assert marrow.Save.cfg_get("vessel.enabled", "") == "true"
 
         marrow.Save.cfg_set("vessel.profile", "balanced")
-        assert on_config_reload() == 14u32
+        assert on_config_reload() == 16u32
 
         // Explicit false master key still publishes and canonicalizes vessel.enabled to "false".
         marrow.Save.cfg_set("vessel.enabled", "0")
@@ -1199,6 +1209,62 @@ test "vessel_hooks_v2_sync_after_profile_off_keeps_reload_reversible" {
         assert sync_effective_config() == 1u32
         assert marrow.Save.cfg_get("vessel.enabled", "") == "false"
         assert sync_effective_config() == 0u32
+        assert on_shutdown()
+    }
+}
+
+test "vessel_hooks_v2_feature_and_net_sync_accel_alias_precedence" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+
+    provide { marrow.SimHost(sim) } {
+        // Alias keys disable feature_accel and net_sync_accel independently while keeping light/worldgen on.
+        marrow.Save.cfg_set("vessel.profile", "balanced")
+        marrow.Save.cfg_set("feature_accel.enabled", "false")
+        marrow.Save.cfg_set("net_sync_accel.enabled", "false")
+        assert on_init()
+
+        let .Some(c0) = control_snapshot() else {
+            assert false
+            return
+        }
+        assert c0.light_accel && c0.worldgen_accel
+        assert !c0.feature_accel && !c0.net_sync_accel
+        assert c0.enabled_count() == 14u32
+
+        let .Some(b0) = effective_bridge_config() else {
+            assert false
+            return
+        }
+        assert b0.enabled && b0.light_accel && b0.worldgen_accel
+        assert !b0.feature_accel && !b0.net_sync_accel
+        let s0: str = format_bridge_config_summary(b0)
+        assert s0.contains("feature_accel=false")
+        assert s0.contains("net_sync_accel=false")
+
+        // Canonical vessel.* keys take precedence over *.enabled aliases in both directions.
+        marrow.Save.cfg_set("vessel.feature_accel", "true")
+        marrow.Save.cfg_set("vessel.net_sync_accel", "true")
+        assert on_config_reload() == 16u32
+        let .Some(b1) = effective_bridge_config() else {
+            assert false
+            return
+        }
+        assert b1.feature_accel && b1.net_sync_accel
+
+        marrow.Save.cfg_set("feature_accel.enabled", "true")
+        marrow.Save.cfg_set("net_sync_accel.enabled", "true")
+        marrow.Save.cfg_set("vessel.feature_accel", "false")
+        marrow.Save.cfg_set("vessel.net_sync_accel", "false")
+        assert on_config_reload() == 14u32
+        let .Some(b2) = effective_bridge_config() else {
+            assert false
+            return
+        }
+        assert !b2.feature_accel && !b2.net_sync_accel
+        assert sync_effective_config() == 13u32
+        assert marrow.Save.cfg_get("vessel.feature_accel", "") == "false"
+        assert marrow.Save.cfg_get("vessel.net_sync_accel", "") == "false"
         assert on_shutdown()
     }
 }
