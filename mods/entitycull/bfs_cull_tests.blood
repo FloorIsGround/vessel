@@ -77,6 +77,10 @@ test "section_vis_bitset_layout_and_packing" {
     assert cen.origin() == section_pos(-3i32, -4i32, -3i32)
     assert cen.size_x() == 7u32 && cen.size_y() == 8u32 && cen.size_z() == 7u32
 
+    // Extended RD 125 Overworld volume ((2*125+1)^2 * 24 = 1,512,024 sections) fits within MAX_VIS_SECTIONS.
+    let rd125: SectionVisBitset = SectionVisBitset.new(-125i32, -4i32, -125i32, 125u32, 24u32)
+    assert !rd125.is_empty() && rd125.section_count() == 1_512_024u64
+
     // Zero dims, oversized volume, and centered i32 underflow yield empty bitsets.
     assert SectionVisBitset.new(0i32, 0i32, 0i32, 2u32, 0u32).is_empty()
     assert SectionVisBitset.new(0i32, 0i32, 0i32, 1000u32, 24u32).is_empty()

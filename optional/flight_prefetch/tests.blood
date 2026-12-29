@@ -120,6 +120,12 @@ test "2-sample warmup, negative coords, high-speed narrowing, 224-block cap, ded
     }
     // floor((40 + 224) / 16) = floor(264 / 16) = 16 (never 22 from uncapped 320).
     assert max_cx == 16i32
+
+    // Explicit max_lead_blocks above DEFAULT_MAX_LEAD_BLOCKS is honored up to MAX_LEAD_BLOCKS_CAP.
+    let cfg_ext: FlightPrefetchConfig = FlightPrefetchConfig { enabled: true, max_lead_blocks: 1024.0f64 }
+    assert cfg_ext.normalized().max_lead_blocks == 1024.0f64
+    let cfg_over: FlightPrefetchConfig = FlightPrefetchConfig { enabled: true, max_lead_blocks: 9999.0f64 }
+    assert cfg_over.normalized().max_lead_blocks == MAX_LEAD_BLOCKS_CAP
 }
 
 test "resets on teleport, reversal, slowdown, pause, dimension change, and player change" {
