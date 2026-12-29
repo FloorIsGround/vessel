@@ -144,15 +144,20 @@ Across all 9 `air` suites, Vessel Metal 3 full-frame MAE is 0.0100-0.2191 (upper
 
 The full history from Marrow, 139 commits, is on the branch [`marrow-history`](https://github.com/MarrowMC/vessel/tree/marrow-history).
 
-Still in Marrow: the `Renderpearl` / `MRHI` renderer and host hooks (`Mc264Hooks`, `Mc264RenderAccelHooks`, `Mc264TerrainHooks`, `Mc264SceneHooks`, `Mc264LightAccelHooks`, and `Mc264WorldgenAccelHooks`).
+Still in Marrow: the `Renderpearl` / `MRHI` renderer and host hooks (`Mc264Hooks`, `Mc264RenderAccelHooks`, `Mc264TerrainHooks`, `Mc264SceneHooks`, `Mc264LightAccelHooks`, `Mc264WorldgenAccelHooks`, `Mc264FeatureAccelHooks`, and `Mc264NetSyncAccelHooks`).
 
-### Host-side `LightAccel` and `WorldgenAccel` (Marrow `v0.3.23+`)
+### Host-side accelerators (Marrow `v0.3.23+` and `v0.3.26+`)
 
-When Vessel is installed locally (never from a server-pushed packsync `.clot`), Marrow `v0.3.23+` detects `vessel` (or `perf-sim` for lighting / `c2me` for worldgen) in the local baseline `.clot` mod table and activates `LightAccel` and `WorldgenAccel` automatically before `ServerLevel` creation on both integrated and dedicated servers. This uses zero primary `HostAbi` hook bits and keeps stock `vessel.clot` at `caps: 0xb9` and `hooks: 0x00001f400000030f`. On Marrow `v0.3.22`, the new config keys are ignored cleanly and both accelerators remain manual-flag-only.
+When Vessel is installed locally (never from a server-pushed packsync `.clot`), Marrow detects `vessel` (or the owning module) in the local baseline `.clot` mod table and activates its paired host-side accelerators automatically before `ServerLevel` creation on both integrated and dedicated servers:
+
+- **Marrow `v0.3.23+`:** `LightAccel` (`vessel` or `perf-sim`) and `WorldgenAccel` (`vessel` or `c2me`).
+- **Marrow `v0.3.26+` (`MarrowMC/marrow#3985`):** Single-threaded `FeatureAccel` (`vessel` or `c2me`) and `NetSyncAccel` (`vessel` or `perf-sim`). Parallel feature placement (`marrow.accel.features.parallel`) remains strictly opt-in and default-off.
+
+This uses zero primary `HostAbi` hook bits and keeps stock `vessel.clot` at `caps: 0xb9` and `hooks: 0x00001f400000030f`. On older Marrow releases (`v0.3.22` for lighting/worldgen, `v0.3.25` and earlier for features/net-sync), newer config keys are ignored cleanly and those accelerators remain manual-flag-only.
 
 - **Profiles:** Enabled by default in `safe`/`safe_mode`, `balanced`, `low_memory`, `full`, `max`/`max_fps`/`ultra`, and `custom`. Disabled when `vessel.enabled=false` or `vessel.profile` is `off` or `vanilla_parity`.
-- **Per-module toggles:** `vessel.light_accel` (alias `light_accel.enabled`) and `vessel.worldgen_accel` (alias `worldgen_accel.enabled`), via `-Dmarrow.vessel.light_accel=false` / `-Dmarrow.vessel.worldgen_accel=false` or `vessel.bcfg` (`light_accel`, `worldgen_accel`). Canonical `vessel.*` keys take precedence over `*.enabled` aliases.
-- **Explicit JVM opt-out:** `-Dmarrow.accel.light=false` and `-Dmarrow.accel.worldgen=false` keep each accelerator off even when Vessel is mounted (or `-Dmarrow.accel.force=true` is set). Bare Marrow without Vessel stays strictly off unless `-Dmarrow.accel.light=true`, `-Dmarrow.accel.worldgen=true`, or `-Dmarrow.accel.force=true` is passed.
+- **Per-module toggles:** `vessel.light_accel` (alias `light_accel.enabled`), `vessel.worldgen_accel` (alias `worldgen_accel.enabled`), `vessel.feature_accel` (alias `feature_accel.enabled`), and `vessel.net_sync_accel` (alias `net_sync_accel.enabled`), via `-Dmarrow.vessel.<key>=false` or `vessel.bcfg` (`light_accel`, `worldgen_accel`, `feature_accel`, `net_sync_accel`). Canonical `vessel.*` keys take precedence over `*.enabled` aliases.
+- **Explicit JVM opt-out:** `-Dmarrow.accel.light=false`, `-Dmarrow.accel.worldgen=false`, `-Dmarrow.accel.features=false`, and `-Dmarrow.accel.net_sync=false` keep each accelerator off even when Vessel is mounted (or `-Dmarrow.accel.force=true` is set). Bare Marrow without Vessel stays strictly off unless the matching `-Dmarrow.accel.<name>=true` flag or `-Dmarrow.accel.force=true` is passed.
 
 ## Build and test
 

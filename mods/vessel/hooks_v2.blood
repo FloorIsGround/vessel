@@ -68,7 +68,7 @@ priv const BRIDGE_MASK_BALANCED: u32 = BRIDGE_MASK_SAFE
 /// Effective `VesselConfigBridge`-compatible toggle projection derived from `VesselControlConfig`.
 @derive(Copy, Eq)
 pub struct VesselBridgeConfig {
-    /// Master enable gate (`false` when `!cfg.enabled` or all 12 toggles are off).
+    /// Master enable gate (`false` when `!cfg.enabled` or all 16 toggles are off).
     pub enabled: bool
     /// Active 11-bit `VesselPatchHooks.MASK_*` bitmask covered by `VesselControlConfig`.
     pub feature_mask: u32
@@ -92,6 +92,10 @@ pub struct VesselBridgeConfig {
     pub light_accel: bool
     /// Effective `vessel.worldgen_accel` toggle (Marrow 26.4.1 `WorldgenAccel`, `v0.3.23+`).
     pub worldgen_accel: bool
+    /// Effective `vessel.feature_accel` toggle (Marrow 26.4.1 single-threaded `FeatureAccel`, `v0.3.26+`, Marrow `#3985`).
+    pub feature_accel: bool
+    /// Effective `vessel.net_sync_accel` toggle (Marrow 26.4.1 `NetSyncAccel`, `v0.3.26+`, Marrow `#3985`).
+    pub net_sync_accel: bool
 }
 
 /// Returns a fully disabled `VesselBridgeConfig` matching Arm B (`vessel.enabled=false`).
@@ -110,6 +114,8 @@ pub fn VesselBridgeConfig.disabled() -> VesselBridgeConfig {
         frame_pacer: false,
         light_accel: false,
         worldgen_accel: false,
+        feature_accel: false,
+        net_sync_accel: false,
     }
 }
 
@@ -151,6 +157,8 @@ pub fn VesselBridgeConfig.from_control(cfg: VesselControlConfig) -> VesselBridge
         frame_pacer: cfg.dynamic_fps,
         light_accel: cfg.light_accel,
         worldgen_accel: cfg.worldgen_accel,
+        feature_accel: cfg.feature_accel,
+        net_sync_accel: cfg.net_sync_accel,
     }
 }
 
@@ -192,7 +200,9 @@ pub fn format_bridge_config_summary(b: VesselBridgeConfig) -> str {
     let fp: str = v2_bool_str(b.frame_pacer)
     let la: str = v2_bool_str(b.light_accel)
     let wa: str = v2_bool_str(b.worldgen_accel)
-    "vessel: config enabled=${en} profile=${prof} feature_mask=${b.feature_mask} mdi_terrain=${mdi} entity_cull=${ec} be_cull=${be} section_cull=${sc} lightmap_cache=${bo} fog_cache=${bo} sky_cache=${bo} quad_intern=${qi} immediate_batch=${ib} frame_pacer=${fp} light_accel=${la} worldgen_accel=${wa}"
+    let fa: str = v2_bool_str(b.feature_accel)
+    let na: str = v2_bool_str(b.net_sync_accel)
+    "vessel: config enabled=${en} profile=${prof} feature_mask=${b.feature_mask} mdi_terrain=${mdi} entity_cull=${ec} be_cull=${be} section_cull=${sc} lightmap_cache=${bo} fog_cache=${bo} sky_cache=${bo} quad_intern=${qi} immediate_batch=${ib} frame_pacer=${fp} light_accel=${la} worldgen_accel=${wa} feature_accel=${fa} net_sync_accel=${na}"
 }
 
 @budget(max_heap_allocs: 0)
@@ -266,7 +276,7 @@ priv const V2_CFG_ALIAS_KEYS: [str; 11] = [
 ]
 
 // Canonical `vessel.bcfg` control-plane overrides accepted by `apply_marrow_set_config`.
-priv const V2_CFG_CONTROL_KEYS: [str; 19] = [
+priv const V2_CFG_CONTROL_KEYS: [str; 21] = [
     "vessel.enabled",
     "vessel.aot_state_matrix",
     "vessel.aot_quad_dedup",
@@ -282,6 +292,8 @@ priv const V2_CFG_CONTROL_KEYS: [str; 19] = [
     "vessel.c2me_workers",
     "vessel.light_accel",
     "vessel.worldgen_accel",
+    "vessel.feature_accel",
+    "vessel.net_sync_accel",
     "vessel.worker_threads",
     "vessel.hud_hz",
     "vessel.idle_fps",
@@ -335,6 +347,8 @@ priv fn load_control_config_from_core() -> VesselControlConfig needs { marrow.Co
     v2_apply_core_cfg_as(mut cfg, V2_CFG_TERRAIN_MDI_KEY, "vessel.mdi_terrain")
     v2_apply_core_cfg_as(mut cfg, "light_accel.enabled", "vessel.light_accel")
     v2_apply_core_cfg_as(mut cfg, "worldgen_accel.enabled", "vessel.worldgen_accel")
+    v2_apply_core_cfg_as(mut cfg, "feature_accel.enabled", "vessel.feature_accel")
+    v2_apply_core_cfg_as(mut cfg, "net_sync_accel.enabled", "vessel.net_sync_accel")
     let ai: u64 = 0u64
     while ai < V2_CFG_ALIAS_KEYS.len() {
         v2_apply_core_cfg_key(mut cfg, V2_CFG_ALIAS_KEYS[ai])
@@ -863,13 +877,14 @@ priv fn v2_save_cfg_if_changed(key: str, val: str) -> u32 needs { marrow.Save } 
 
 /// Publishes `b`'s canonical `VesselConfigBridge` `vessel.*` toggle keys via `marrow.Save.cfg_set`.
 ///
-/// Emits only the 11 `VesselConfigBridge`-accepted toggle keys (never `vessel.profile = "custom"`
-/// or unowned keys such as `vessel.benchmark_mode` and `vessel.server_accel`) in
-/// `VesselConfigBridge` precedence order, skipping keys that already hold the target value.
-/// When `!b.enabled`, writes only `vessel.enabled = "false"` if not already set (0 writes
-/// and non-destructive when already dormant). Note: `mods/vessel/marrow.blood` keeps `caps: []`
-/// (granting only `marrow.Core`), so callers invoking this helper must provide `marrow.Save`;
-/// published toggles are stored in `HostBridge.config` for sibling Blood mods and host readers.
+/// Emits only the 15 canonical `VesselConfigBridge` and `PerfAccelConfig` toggle keys (never
+/// `vessel.profile = "custom"` or unowned keys such as `vessel.benchmark_mode` and
+/// `vessel.server_accel`) in `VesselConfigBridge` precedence order, skipping keys that already
+/// hold the target value. When `!b.enabled`, writes only `vessel.enabled = "false"` if not
+/// already set (0 writes and non-destructive when already dormant). Note:
+/// `mods/vessel/marrow.blood` keeps `caps: []` (granting only `marrow.Core`), so callers
+/// invoking this helper must provide `marrow.Save`; published toggles are stored in
+/// `HostBridge.config` for sibling Blood mods and host readers.
 pub fn publish_bridge_config(b: VesselBridgeConfig) -> u32 needs { marrow.Save } {
     if !b.enabled {
         return v2_save_cfg_if_changed(V2_CFG_ENABLED_KEY, "false")
@@ -877,12 +892,14 @@ pub fn publish_bridge_config(b: VesselBridgeConfig) -> u32 needs { marrow.Save }
     let written: u32 = 0u32
     written += v2_save_cfg_if_changed("vessel.be_cull", v2_bool_str(b.be_cull))
     written += v2_save_cfg_if_changed("vessel.entity_cull", v2_bool_str(b.entity_cull))
+    written += v2_save_cfg_if_changed("vessel.feature_accel", v2_bool_str(b.feature_accel))
     written += v2_save_cfg_if_changed("vessel.fog_cache", v2_bool_str(b.badopt_caches))
     written += v2_save_cfg_if_changed("vessel.frame_pacer", v2_bool_str(b.frame_pacer))
     written += v2_save_cfg_if_changed("vessel.immediate_batch", v2_bool_str(b.immediate_batch))
     written += v2_save_cfg_if_changed("vessel.light_accel", v2_bool_str(b.light_accel))
     written += v2_save_cfg_if_changed("vessel.lightmap_cache", v2_bool_str(b.badopt_caches))
     written += v2_save_cfg_if_changed("vessel.mdi_terrain", v2_bool_str(b.mdi_terrain))
+    written += v2_save_cfg_if_changed("vessel.net_sync_accel", v2_bool_str(b.net_sync_accel))
     written += v2_save_cfg_if_changed("vessel.quad_intern", v2_bool_str(b.quad_intern))
     written += v2_save_cfg_if_changed("vessel.section_cull", v2_bool_str(b.section_cull))
     written += v2_save_cfg_if_changed("vessel.sky_cache", v2_bool_str(b.badopt_caches))
