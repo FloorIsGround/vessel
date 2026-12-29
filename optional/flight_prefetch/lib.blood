@@ -25,6 +25,9 @@ pub const DEFAULT_REQUIRED_SAMPLES: u32 = 2u32
 /// Default maximum lookahead distance in blocks (14 chunks).
 pub const DEFAULT_MAX_LEAD_BLOCKS: f64 = 224.0f64
 
+/// Hard upper bound on configured `max_lead_blocks` in blocks (128 chunks, supporting extended RD up to 125).
+pub const MAX_LEAD_BLOCKS_CAP: f64 = 2048.0f64
+
 /// Default normal-speed lookahead in server ticks.
 pub const DEFAULT_NORMAL_LEAD_TICKS: u32 = 48u32
 
@@ -110,8 +113,8 @@ pub fn FlightPrefetchConfig.normalized(cfg: FlightPrefetchConfig) -> FlightPrefe
     let max_act: u64 = if cfg.max_active_tickets > MAX_TRACKED_TICKETS { MAX_TRACKED_TICKETS } else { cfg.max_active_tickets }
     let max_lead: f64 = if !std.f64.is_finite(cfg.max_lead_blocks) || cfg.max_lead_blocks < 0.0f64 {
         0.0f64
-    } else if cfg.max_lead_blocks > DEFAULT_MAX_LEAD_BLOCKS {
-        DEFAULT_MAX_LEAD_BLOCKS
+    } else if cfg.max_lead_blocks > MAX_LEAD_BLOCKS_CAP {
+        MAX_LEAD_BLOCKS_CAP
     } else {
         cfg.max_lead_blocks
     }

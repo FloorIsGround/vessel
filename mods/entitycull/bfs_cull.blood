@@ -18,8 +18,8 @@ namespace entitycull
 // thread returns cached or fail-open visibility immediately.
 
 /// Maximum number of chunk sections addressable by a single `SectionVisBitset`
-/// (`1,048,576` sections = `128 KiB` packed, matching `perf_terrain.MAX_GRID_SECTIONS`).
-pub const MAX_VIS_SECTIONS: u64 = 1_048_576u64
+/// (`2,097,152` sections = `256 KiB` packed, matching `perf_terrain.MAX_GRID_SECTIONS` and covering up to `RD 125`).
+pub const MAX_VIS_SECTIONS: u64 = 2_097_152u64
 
 /// Maximum number of chunk sections an entity AABB may span before
 /// `bfs_cull_entity_aabb` fails open to `true` (`8` sections = `2x2x2` corner).

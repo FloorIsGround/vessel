@@ -25,8 +25,8 @@ pub const VIS_NONE: u32 = 0u32
 /// Packed visibility bitmask for a fully transparent section (all 6 faces open and connected).
 pub const VIS_ALL: u32 = 0x003F_7FFFu32
 
-/// Maximum voxel grid volume supported by `SectionGrid.new` (`1,048,576` sections).
-pub const MAX_GRID_SECTIONS: u64 = 1_048_576u64
+/// Maximum voxel grid volume supported by `SectionGrid.new` (`2,097,152` sections, covering up to `RD 125` at 32 vertical sections).
+pub const MAX_GRID_SECTIONS: u64 = 2_097_152u64
 
 /// Minimum number of opaque blocks required to disconnect any pair of faces in a `16x16x16`
 /// cube (256 vertex-disjoint face-to-face paths exist between every pair of faces).
