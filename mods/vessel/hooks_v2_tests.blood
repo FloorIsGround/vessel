@@ -847,6 +847,7 @@ priv layer V2ZeroAllocDormantCore(
     fn dev_emit(_tag: u32, _payload: [u8]) -> bool { false }
     fn note_sim_activity() {}
     fn command_suggestions_set(_command: str, _argument: str, _player_id: u32, _words: str) -> bool { false }
+    fn command_suggest_reply(_words: str) -> bool { false }
 }
 
 @budget(max_heap_allocs: 0)
